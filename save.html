@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Save / Export - Dark Web Shop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {background:#111;color:orange;font-family:'Roboto',sans-serif;margin:0;padding:0;}
+        .container {max-width:400px;margin:100px auto;padding:20px;background:#222;border-radius:8px;text-align:center;}
+        button {margin:10px 5px;padding:10px 20px;background:orange;color:black;border:none;border-radius:6px;cursor:pointer;}
+        button:hover {background:#ffc107;}
+    </style>
+</head>
+<body>
+    <div id="pageHeader"></div>
+    <div class="container">
+        <h1>Save / Export Data</h1>
+        <p>You can export your users and people data to a file, then copy that file
+           to another computer and import it back using the same page.</p>
+        <p>
+            <button id="exportBtn">Export data</button>
+            <button id="importBtn">Import data</button>
+            <input type="file" id="importFile" style="display:none;" accept="application/json" />
+        </p>
+        <p><a href="catalog.html" style="color:orange; text-decoration:underline;">← Back</a></p>
+    </div>
+    <script>
+        function exportData() {
+            const data = {
+                users: JSON.parse(localStorage.getItem('users') || '[]'),
+                products: JSON.parse(localStorage.getItem('products') || '[]')
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'dark-web-data.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function importData(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const obj = JSON.parse(e.target.result);
+                    if (obj.users) {
+                        // ensure every user has a balance property
+                        const usersWithBal = obj.users.map(u => ({ ...u, balance: u.balance || 0 }));
+                        localStorage.setItem('users', JSON.stringify(usersWithBal));
+                    }
+                    if (obj.products) localStorage.setItem('products', JSON.stringify(obj.products));
+                    alert('Data imported.');
+                } catch (err) {
+                    alert('Invalid file');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        document.getElementById('exportBtn').addEventListener('click', exportData);
+        const importInput = document.getElementById('importFile');
+        document.getElementById('importBtn').addEventListener('click', () => importInput.click());
+        importInput.addEventListener('change', e => {
+            if (e.target.files.length) importData(e.target.files[0]);
+        });
+
+        // header management (same as other pages)
+        function renderHeader() {
+            const headerEl = document.getElementById('pageHeader');
+            const user = localStorage.getItem('loggedInUser');
+            if (!user) { headerEl.innerHTML = ''; return; }
+            const cart = JSON.parse(localStorage.getItem('cart')||'[]').filter(c=>c.user===user);
+            let balance = 0;
+            const users = JSON.parse(localStorage.getItem('users')||'[]');
+            const u = users.find(u=>u.username===user);
+            if (u) balance = u.balance || 0;
+            headerEl.innerHTML = `
+                <div style="background:#222;color:orange;padding:10px;text-align:right;">
+                    Balance: $${balance.toFixed(2)} &nbsp;|
+                    <a href="cart.html" style="color:orange;">Cart (${cart.length})</a> &nbsp;|
+                    <a href="#" id="resetPwLink" style="color:orange;">Reset&nbsp;password</a> |
+                    <a href="#" id="logoutLink" style="color:orange;">Disconnect</a>
+                </div>
+            `;
+            document.getElementById('logoutLink').addEventListener('click', function(e){
+                e.preventDefault();
+                localStorage.removeItem('loggedInUser');
+                window.location.href='login.html';
+            });
+            document.getElementById('resetPwLink').addEventListener('click', function(e){
+                e.preventDefault();
+                const newpw = prompt('Enter new password');
+                if (newpw) {
+                    const users = JSON.parse(localStorage.getItem('users')||'[]');
+                    const idx = users.findIndex(u=>u.username===user);
+                    if (idx!==-1) {
+                        users[idx].password=newpw;
+                        localStorage.setItem('users', JSON.stringify(users));
+                        alert('Password updated');
+                    }
+                }
+            });
+        }
+        function updateCartInfo() {
+            const user = localStorage.getItem('loggedInUser');
+            if (!user) return;
+            const cart = JSON.parse(localStorage.getItem('cart')||'[]').filter(c=>c.user===user);
+            const headerEl = document.getElementById('pageHeader');
+            if (headerEl.innerHTML) {
+                let balance = 0;
+                const users = JSON.parse(localStorage.getItem('users')||'[]');
+                const u = users.find(u=>u.username===user);
+                if (u) balance = u.balance || 0;
+                headerEl.querySelector('div').innerHTML = `Balance: $${balance.toFixed(2)} &nbsp;| <a href="cart.html" style="color:orange;">Cart (${cart.length})</a> &nbsp;| <a href="#" id="resetPwLink" style="color:orange;">Reset&nbsp;password</a> | <a href="#" id="logoutLink" style="color:orange;">Disconnect</a>`;
+                document.getElementById('logoutLink').addEventListener('click', function(e){
+                    e.preventDefault();
+                    localStorage.removeItem('loggedInUser');
+                    window.location.href='login.html';
+                });
+                document.getElementById('resetPwLink').addEventListener('click', function(e){
+                    e.preventDefault();
+                    const newpw = prompt('Enter new password');
+                    if (newpw) {
+                        const users = JSON.parse(localStorage.getItem('users')||'[]');
+                        const idx = users.findIndex(u=>u.username===user);
+                        if (idx!==-1) {
+                            users[idx].password=newpw;
+                            localStorage.setItem('users', JSON.stringify(users));
+                            alert('Password updated');
+                        }
+                    }
+                });
+            }
+        }
+        renderHeader();
+        updateCartInfo();
+    </script>
+</body>
+</html>

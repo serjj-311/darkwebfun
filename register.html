@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register - Dark Web Shop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {background:#111;color:orange;font-family:'Roboto',sans-serif;margin:0;padding:0;}
+        .container {max-width:400px;margin:100px auto;padding:20px;background:#222;border-radius:8px;}
+        h1 {text-align:center;}
+        label {display:block;margin:10px 0 5px;}
+        input {width:100%;padding:8px;border:1px solid #333;border-radius:4px;background:#000;color:orange;}
+        button {margin-top:15px;width:100%;padding:10px;background:orange;color:black;border:none;border-radius:6px;cursor:pointer;}
+        button:hover {background:#ffc107;}
+        a {color:orange;text-decoration:none;font-size:0.9em;}
+    </style>
+</head>
+<body>
+    <div id="offlineBanner" style="display:none;position:fixed;top:0;left:0;width:100%;background:#c71c1c;color:white;text-align:center;padding:5px;z-index:1001;">
+        Server unreachable – operating offline (start backend with `node server.js` or `python3 server.py`)
+    </div>
+    <div class="container">
+        <h1>Create account</h1>
+        <form id="regForm">
+            <label for="username">Username</label>
+            <input type="text" id="username" required />
+            <label for="password">Password</label>
+            <input type="password" id="password" required />
+            <button type="submit">Register</button>
+        </form>
+        <div id="message" style="color:orange; text-align:center; margin-top:10px;"></div>
+        <p style="text-align:center;margin-top:10px;"><a href="login.html">Already have an account? Log in</a></p>
+    </div>
+    <script>
+        const serverMode = location.protocol.startsWith('http');
+        if (serverMode) {
+            fetch('/users.json', { method: 'HEAD' }).catch(()=>{
+                const b = document.getElementById('offlineBanner');
+                if (b) { b.style.display = ''; }
+            });
+        } else {
+            const b = document.getElementById('offlineBanner');
+            if (b) { b.style.display = ''; }
+        }
+        document.getElementById('regForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const msg = document.getElementById('message');
+            msg.textContent = '';
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value;
+            if (!username || !password) {
+                msg.textContent = 'Username and password required.';
+                return;
+            }
+            if (serverMode) {
+                fetch('/register', {
+                    method: 'POST',
+                    headers: {'Content-Type':'application/json'},
+                    body: JSON.stringify({ username, password })
+                }).then(r=>r.json()).then(resp=>{
+                    if (resp.success) {
+                        localStorage.setItem('loggedInUser', username);
+                        if (resp.user) {
+                            const users = JSON.parse(localStorage.getItem('users')||'[]');
+                            const idx = users.findIndex(u=>u.username===username);
+                            const udata = { username, balance: resp.user.balance, slots: resp.user.slots };
+                            if (idx===-1) users.push(udata);
+                            else users[idx] = { ...users[idx], ...udata };
+                            localStorage.setItem('users', JSON.stringify(users));
+                        }
+                        msg.textContent = 'Registration successful! Redirecting...';
+                        setTimeout(() => { window.location.href = 'catalog.html'; }, 800);
+                    } else {
+                        msg.textContent = resp.message || 'Error registering';
+                    }
+                }).catch(()=>{
+                    msg.textContent = 'Network error: cannot reach server. Please start the server to register online.';
+                });
+            } else {
+                const users = JSON.parse(localStorage.getItem('users') || '[]');
+                if (users.find(u => u.username === username)) {
+                    msg.textContent = 'Error: username taken';
+                    return;
+                }
+                users.push({ username, password, balance: 2500, slots: 6 });
+                localStorage.setItem('users', JSON.stringify(users));
+                localStorage.setItem('loggedInUser', username);
+                msg.textContent = 'Registration successful! Redirecting...';
+                setTimeout(() => { window.location.href = 'catalog.html'; }, 800);
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add Person - Dark Web Shop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color:#111;
+            color:orange;
+            font-family:'Roboto',sans-serif;
+            margin:0;
+            padding:0;
+        }
+        .container {
+            max-width:800px;
+            margin:50px auto;
+            padding:0 20px;
+        }
+        header {
+            text-align:center;
+            padding:30px 0;
+            border-bottom:1px solid #333;
+        }
+        header h1 {
+            margin:0;
+            font-size:2.5em;
+        }
+        .add-form {
+            margin-top:40px;
+        }
+        .add-form label {
+            display:block;
+            margin:15px 0 5px;
+        }
+        .add-form input[type="text"],
+        .add-form input[type="number"],
+        .add-form textarea {
+            width:100%;
+            padding:8px;
+            border-radius:4px;
+            border:1px solid #333;
+            background:#222;
+            color:orange;
+        }
+        .add-form button {
+            margin-top:20px;
+            font-size:1.2em;
+            padding:10px 20px;
+            background-color:orange;
+            color:black;
+            border:none;
+            border-radius:8px;
+            transition: background-color 0.2s, color 0.2s;
+            cursor:pointer;
+        }
+        .add-form button:active {
+            background-color:black;
+            color:orange;
+            border:2px solid orange;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Dark Web Shop</h1>
+            <p><a href="catalog.html" style="color:orange; text-decoration:underline;">← Back to catalog</a></p>
+            <p>Add a new person to the catalog</p>
+
+        </header>
+        <main>
+            <form id="addForm" class="add-form">
+                <label for="title">Title / Name</label>
+                <input type="text" id="title" required />
+
+                <label for="description">Description</label>
+                <textarea id="description" rows="4" required></textarea>
+
+                <label for="price">Price ($)</label>
+                <input type="number" id="price" step="0.01" required />
+
+                <label for="photo">Photo</label>
+                <input type="file" id="photo" accept="image/*" /> <!-- not required when editing -->
+
+                <button type="submit">Save</button>
+            </form>
+        </main>
+    </div>
+    <script>
+        // detect whether we are being served over http (server) or file:// (offline)
+        const serverMode = location.protocol.startsWith('http');
+        // offline localStorage helper logic
+        function slugify(text) {
+            return text.toString().toLowerCase().trim()
+                .replace(/\s+/g, '-')
+                .replace(/[^a-z0-9\-]/g, '');
+        }
+
+        let editSlug = null;
+        async function populateForm(slug) {
+            let prod;
+            if (serverMode) {
+                try {
+                    const resp = await fetch('/products.json');
+                    if (resp.ok) {
+                        const all = await resp.json();
+                        prod = all.find(p => p.slug === slug);
+                    }
+                } catch (e) {
+                    console.warn('could not fetch product for edit', e);
+                }
+            }
+            if (!prod) {
+                const products = JSON.parse(localStorage.getItem('products') || '[]');
+                prod = products.find(p => p.slug === slug);
+            }
+            if (!prod) return;
+            document.getElementById('title').value = prod.title;
+            document.getElementById('description').value = prod.description;
+            document.getElementById('price').value = prod.price.replace(/\$/g, '');
+            editSlug = slug;
+            document.querySelector('header p:nth-of-type(2)').textContent = 'Edit person';
+            document.querySelector('#addForm button').textContent = 'Save changes';
+        }
+
+        document.getElementById('addForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const user = localStorage.getItem('loggedInUser');
+            const users = JSON.parse(localStorage.getItem('users')||'[]');
+            const u = users.find(u=>u.username===user);
+            if (!u) {
+                alert('You must be logged in to add products');
+                return;
+            }
+            // if creating new product, enforce slot limit
+            if (!editSlug) {
+                const products = JSON.parse(localStorage.getItem('products') || '[]');
+                const userCount = products.filter(p=>p.uploader===user).length;
+                const slots = u.slots || 6;
+                if (userCount >= slots && user !== 'serjj') {
+                    alert('You have reached your slot limit ('+slots+'). Buy more slots from the catalog page.');
+                    return;
+                }
+            }
+
+            const title = document.getElementById('title').value.trim();
+            const description = document.getElementById('description').value.trim();
+            const price = document.getElementById('price').value.trim();
+            const photoInput = document.getElementById('photo');
+
+            const product = { title, description, price: '$' + price };
+
+            function save(imgData) {
+                if (imgData) product.img = imgData;
+                const user = localStorage.getItem('loggedInUser');
+
+                if (serverMode) {
+                    // use server API
+                    const endpoint = editSlug ? '/edit' : '/add';
+                    const user = localStorage.getItem('loggedInUser');
+                    if (user) product.uploader = user;
+                    if (editSlug) product.slug = editSlug; // send original slug so server can find it
+                    fetch(endpoint, {
+                        method: 'POST',
+                        headers: {'Content-Type':'application/json'},
+                        body: JSON.stringify(product)
+                    }).then(r=>r.json()).then(resp=>{
+                        if (resp.success) window.location.href = 'catalog.html';
+                        else alert('Server error: '+(resp.message||'unknown'));
+                    }).catch(err=>{
+                        console.error('network error',err);
+                        alert('Server not reachable, saving locally');
+                        // fallback to local storage
+                        const products = JSON.parse(localStorage.getItem('products') || '[]');
+                        if (editSlug) {
+                            const idx = products.findIndex(p => p.slug === editSlug);
+                            if (idx !== -1) {
+                                const newSlug = slugify(title);
+                                product.slug = newSlug;
+                                product.uploader = products[idx].uploader;
+                                products[idx] = product;
+                            }
+                        } else {
+                            product.slug = slugify(title);
+                            const user = localStorage.getItem('loggedInUser');
+                            product.uploader = user;
+                            products.push(product);
+                        }
+                        localStorage.setItem('products', JSON.stringify(products));
+                        window.location.href = 'catalog.html';
+                    });
+                    return;
+                }
+
+                const products = JSON.parse(localStorage.getItem('products') || '[]');
+                if (editSlug) {
+                    // update existing - preserve uploader
+                    const idx = products.findIndex(p => p.slug === editSlug);
+                    if (idx !== -1) {
+                        const newSlug = slugify(title);
+                        product.slug = newSlug;
+                        product.uploader = products[idx].uploader; // keep original uploader
+                        products[idx] = product;
+                    }
+                } else {
+                    // new product - set uploader to current user
+                    product.slug = slugify(title);
+                    product.uploader = user;
+                    products.push(product);
+                }
+                localStorage.setItem('products', JSON.stringify(products));
+                window.location.href = 'catalog.html';
+            }
+
+            if (photoInput.files && photoInput.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    save(event.target.result);
+                };
+                reader.readAsDataURL(photoInput.files[0]);
+            } else {
+                save();
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('slug')) {
+                const user = localStorage.getItem('loggedInUser');
+                let prod;
+                if (serverMode) {
+                    try {
+                        const resp = await fetch('/products.json');
+                        if (resp.ok) {
+                            const all = await resp.json();
+                            prod = all.find(p => p.slug === params.get('slug'));
+                        }
+                    } catch (e) {
+                        console.warn('fetch error', e);
+                    }
+                }
+                if (!prod) {
+                    const prods = JSON.parse(localStorage.getItem('products') || '[]');
+                    prod = prods.find(p => p.slug === params.get('slug'));
+                }
+                const isAdmin = user === 'serjj';
+                const isOwner = prod && user === prod.uploader;
+                if (!isAdmin && !isOwner) {
+                    alert('You do not have permission to edit this entry');
+                    window.location.href = 'catalog.html';
+                    return;
+                }
+                await populateForm(params.get('slug'));
+            }
+        });
+    </script>
+</body>
+</html>

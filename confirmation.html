@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Purchase Confirmation</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color:#111;
+            color:orange;
+            font-family:'Roboto',sans-serif;
+            margin:0;
+            padding:0;
+            display:flex;
+            justify-content:center;
+            align-items:center;
+            height:100vh;
+            text-align:center;
+        }
+        .message {
+            max-width:600px;
+            background-color:#222;
+            padding:30px;
+            border-radius:10px;
+            box-shadow:0 6px 12px rgba(0,0,0,0.5);
+        }
+        .message h1 {
+            margin-top:0;
+        }
+        form div {
+            margin-bottom:15px;
+            text-align:left;
+        }
+        label {
+            display:block;
+            margin-bottom:5px;
+        }
+        input[type="text"], input[type="tel"] {
+            width:100%;
+            padding:8px;
+            border:1px solid #444;
+            border-radius:4px;
+            background-color:#333;
+            color:orange;
+        }
+        input[type="text"]::placeholder {
+            color:#777;
+        }
+        button, a.button {
+            font-size:1.2em;
+            padding:8px 16px;
+            background-color:orange;
+            color:black;
+            border:none;
+            border-radius:6px;
+            cursor:pointer;
+            transition:background-color 0.2s, color 0.2s;
+        }
+        button:hover, a.button:hover {
+            background-color:#e69500;
+        }
+        a {
+            display:inline-block;
+            margin-top:20px;
+            font-size:1.2em;
+            color:orange;
+            text-decoration:none;
+            border:2px solid orange;
+            padding:8px 16px;
+            border-radius:6px;
+            transition:background-color 0.2s, color 0.2s;
+        }
+        a:hover {
+            background-color:orange;
+            color:black;
+        }
+    </style>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var form = document.getElementById('paymentForm');
+            if (form) {
+                form.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    var content = document.getElementById('content');
+                    // generate random 6-digit code with leading zero
+                    var code = Math.floor(Math.random() * 1000000).toString().padStart(6,'0');
+                    content.innerHTML = '<h1>Thank you for your purchase!</h1>' +
+                        '<p>Your transaction has been successfully processed.</p>' +
+                        '<p>Order #<strong>0' + code + '</strong></p>' +
+                        '<p>We hope you enjoy your product.</p>' +
+                        '<a href="catalog.html">Return to product page</a>';
+                });
+            }
+        });
+    </script>
+</head>
+<body>
+    <div class="message" id="content">
+        <h1>Enter payment details</h1>
+        <form id="paymentForm">
+            <div>
+                <label for="name">Name on card:</label>
+                <input type="text" id="name" name="name" required placeholder="John Doe" />
+            </div>
+            <div>
+                <label for="card">Card number:</label>
+                <input type="text" id="card" name="card" required maxlength="19" placeholder="xxxx xxxx xxxx xxxx" />
+            </div>
+            <div style="display:flex; gap:10px;">
+                <div style="flex:1;">
+                    <label for="exp">Expiry (MM/YY):</label>
+                    <input type="text" id="exp" name="exp" required maxlength="5" placeholder="MM/YY" />
+                </div>
+                <div style="flex:1;">
+                    <label for="cvv">CVV:</label>
+                    <input type="text" id="cvv" name="cvv" required maxlength="3" placeholder="123" />
+                </div>
+            </div>
+            <div>
+                <label for="postal">Postal code:</label>
+                <input type="text" id="postal" name="postal" required placeholder="00000" />
+            </div>
+            <div>
+                <label for="address">Billing address:</label>
+                <input type="text" id="address" name="address" required placeholder="123 Main St, City, Country" />
+            </div>
+            <button type="submit">Pay</button>
+        </form>
+        <br/>
+        <a href="catalog.html" class="button">Go back</a>
+    </div>
+</body>
+</html>

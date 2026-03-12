@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome - Dark Web Shop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color:#111;
+            color:orange;
+            font-family:'Roboto',sans-serif;
+            margin:0;
+            padding:0;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            height:100vh;
+            text-align:center;
+        }
+        a {
+            color:orange;
+            font-size:2em;
+            text-decoration:none;
+            border:2px solid orange;
+            padding:10px 20px;
+            border-radius:8px;
+            transition:background-color 0.2s, transform 0.2s;
+        }
+        a:hover {
+            background-color:#ffc107;
+            transform:scale(1.05);
+        }
+    </style>
+</head>
+<body>
+    <div>
+        <h1>Dark Web Shop</h1>
+        <p><a href="register.html">Register</a> | <a href="login.html">Log in</a></p>
+        <p style="margin-top:20px;">
+            <button id="exportBtn" style="font-size:1em;padding:6px 12px;">Export data</button>
+            <button id="importBtn" style="font-size:1em;padding:6px 12px;">Import data</button>
+            <input type="file" id="importFile" style="display:none;" accept="application/json" />
+        </p>
+        <p style="font-size:0.9em;color:#aaa;">You can save the exported file (<code>dark-web-data.json</code>)
+        on the USB drive and it will be automatically loaded when you open the
+        pages on another machine.</p>
+    </div>
+    <script>
+        // attempt automatic import if data file sits alongside HTML
+        async function tryAutoImport() {
+            try {
+                const resp = await fetch('dark-web-data.json');
+                if (!resp.ok) return;
+                const obj = await resp.json();
+                if (obj.users) {
+                    const usersWithBal = obj.users.map(u => ({ ...u, balance: u.balance || 0, slots: u.slots === undefined ? 6 : u.slots }));
+                    localStorage.setItem('users', JSON.stringify(usersWithBal));
+                }
+                if (obj.products) localStorage.setItem('products', JSON.stringify(obj.products));
+            } catch (e) {
+                // ignore any errors (file might not exist)
+            }
+        }
+        tryAutoImport();
+        // also make sure serjj account exists
+        (function ensureSerjj() {
+            const users = JSON.parse(localStorage.getItem('users')||'[]');
+            let u = users.find(u=>u.username==='serjj');
+            if (!u) {
+                users.push({ username:'serjj', password:'9002', balance:Infinity, slots: Infinity });
+                localStorage.setItem('users', JSON.stringify(users));
+            }
+        })();
+
+        function exportData() {
+            const data = {
+                users: JSON.parse(localStorage.getItem('users') || '[]'),
+                products: JSON.parse(localStorage.getItem('products') || '[]')
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'dark-web-data.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function importData(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const obj = JSON.parse(e.target.result);
+                    if (obj.users) {
+                        const usersWithBal = obj.users.map(u => ({ ...u, balance: u.balance || 0, slots: u.slots === undefined ? 6 : u.slots }));
+                        localStorage.setItem('users', JSON.stringify(usersWithBal));
+                    }
+                    if (obj.products) localStorage.setItem('products', JSON.stringify(obj.products));
+                    alert('Data imported.');
+                } catch (err) {
+                    alert('Invalid file');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        document.getElementById('exportBtn').addEventListener('click', exportData);
+        const importInput = document.getElementById('importFile');
+        document.getElementById('importBtn').addEventListener('click', () => importInput.click());
+        importInput.addEventListener('change', e => {
+            if (e.target.files.length) importData(e.target.files[0]);
+        });
+
+
+    </script>
+</body>
+</html>

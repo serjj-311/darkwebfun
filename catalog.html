@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DARK WEB SHOP</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color:#111;
+            color:orange;
+            font-family:'Roboto',sans-serif;
+            margin:0;
+            padding:0;
+        }
+        .container {
+            max-width:800px;
+            margin:50px auto;
+            padding:0 20px;
+            padding-bottom:60px; /* space for fixed footer */
+        }
+        footer {
+            text-align:center;
+            padding:10px 0;
+            position:fixed;
+            bottom:0;
+            left:0;
+            width:100%;
+            background:#111;
+            color:orange;
+            border-top:1px solid #333;
+        }
+        #acctControls {
+            position:relative;
+            display:inline-block;
+        }
+        #acctBtn {
+            background:none;
+            border:none;
+            color:orange;
+            cursor:pointer;
+            font-size:1em;
+            padding:0;
+            text-decoration:underline;
+        }
+        #acctBtn:hover {
+            color:#ffc107;
+        }
+        .acct-menu {
+            display:none;
+            position:absolute;
+            top:100%;
+            right:0;
+            background:#222;
+            border:1px solid #333;
+            border-radius:4px;
+            min-width:150px;
+            z-index:1000;
+            margin-top:5px;
+        }
+        .acct-menu.show {
+            display:block;
+        }
+        .acct-menu a, .acct-menu button {
+            display:block;
+            width:100%;
+            padding:10px 15px;
+            text-align:left;
+            color:orange;
+            text-decoration:none;
+            border:none;
+            background:none;
+            cursor:pointer;
+            font-family:Roboto,sans-serif;
+            font-size:0.9em;
+            transition:background-color 0.2s;
+        }
+        .acct-menu a:hover, .acct-menu button:hover {
+            background-color:#333;
+            color:#ffc107;
+        }
+        header {
+            text-align:center;
+            padding:30px 0;
+            border-bottom:1px solid #333;
+        }
+        header h1 {
+            margin:0;
+            font-size:2.5em;
+        }
+        .product {
+            display:flex;
+            align-items:flex-start;
+            justify-content:center;
+            gap:30px;
+            margin-top:40px;
+            flex-wrap:wrap;
+        }
+        .categories {
+            margin-top:15px;
+        }
+        .products-list {
+            display:flex;
+            justify-content:center;
+            gap:40px;
+            margin:20px 0 40px;
+            flex-wrap:wrap;
+        }
+        .products-list .card {
+            background-color:#222;
+            padding:15px;
+            border-radius:8px;
+            text-align:center;
+            width:160px;
+            text-decoration:none;
+            color:orange;
+            transition:transform 0.2s, box-shadow 0.2s;
+        }
+        .products-list .card img {
+            width:100%;
+            height:auto;
+            border-radius:6px;
+            margin-bottom:10px;
+        }
+        .products-list .card:hover {
+            transform:scale(1.05);
+            box-shadow:0 4px 12px rgba(0,0,0,0.7);
+        }
+        .categories .cat {
+            color:orange;
+            text-decoration:none;
+            margin:0 10px;
+            font-weight:700;
+        }
+        .categories .cat:hover {
+            text-decoration:underline;
+        }
+        .product h2 {
+            margin:10px 0;
+        }
+        .product img {
+            width:400px;
+            height:400px;
+            border-radius:10px;
+            box-shadow:0 4px 8px rgba(0,0,0,0.5);
+            flex-shrink:0;
+        }
+        .product .details {
+            text-align:left;
+            max-width:350px;
+        }
+        .purchase-button, button {
+            font-size:1.5em;
+            padding:10px 20px;
+            background-color:orange;
+            color:black;
+            border:none;
+            border-radius:8px;
+            transition: background-color 0.2s, color 0.2s, border 0.2s, transform 0.2s;
+            text-decoration:none;
+            display:inline-block;
+            cursor:pointer;
+        }
+        .purchase-button:hover, button:hover {
+            background-color:#ffc107;
+            transform:scale(1.05);
+        }
+        .purchase-button:active, button:active {
+            background-color:black;
+            color:orange;
+            border:2px solid orange;
+        }
+        /* keep add button anchored in the corner */
+        #addBtn {
+            position:fixed;
+            bottom:20px;
+            right:20px;
+            z-index:1000;
+        }
+    </style>
+    <script>
+        // redirect to login if not authenticated
+        if (!localStorage.getItem('loggedInUser')) {
+            window.location.href = 'login.html';
+        }
+        // determine if we're running from the server (http/https) rather than file://
+        const serverMode = location.protocol.startsWith('http');
+        const banner = document.getElementById('offlineBanner');
+        if (!serverMode) {
+            if (banner) banner.style.display = '';
+        } else if (banner) {
+            // even when served over http, check if server is actually reachable
+            fetch('/products.json', { method: 'HEAD' }).catch(() => {
+                banner.textContent = 'Server unreachable – working offline (start node or python server)';
+                banner.style.display = '';
+            });
+        }
+
+        // same helpers as earlier local version
+        function createCard(product) {
+            const a = document.createElement('a');
+            a.className = 'card';
+            a.href = '#';
+            a.dataset.slug = product.slug || '';
+            a.addEventListener('click', function(e) {
+                e.preventDefault();
+                showDetails(product);
+            });
+            const user = localStorage.getItem('loggedInUser');
+            const canEdit = user === 'serjj' || user === product.uploader;
+            a.innerHTML = `
+                <img src="${product.img}" alt="${product.title}" />
+                <h3>${product.title}</h3>
+                <p>${product.price}</p>
+                ${canEdit ? `<div class="edit-link"><a href="add.html?slug=${product.slug}">✎ edit</a></div>` : ''}
+            `;
+            return a;
+        }
+
+        let currentPrice = 0;
+        let currentProduct = null;
+        function showDetails(product) {
+            currentProduct = product;
+            const mainImg = document.querySelector('main.product img');
+            const titleEl = document.querySelector('main.product .details h2');
+            const priceEl = document.querySelector('main.product .details p:nth-of-type(1)');
+            const descEl = document.querySelector('main.product .details p:nth-of-type(2)');
+
+            mainImg.src = product.img;
+            mainImg.alt = product.title;
+            titleEl.textContent = product.title;
+            priceEl.innerHTML = `Price: <strong>${product.price}</strong>`;
+            descEl.textContent = product.description;
+            currentSlug = product.slug || null;
+            currentPrice = parseFloat(product.price.replace(/[^0-9.]/g, '')) || 0;
+
+            // update edit/delete links inside details
+            const editContainer = document.getElementById('detailEdit');
+            const user = localStorage.getItem('loggedInUser');
+            const canEdit = user === 'serjj' || user === product.uploader;
+            if (editContainer) {
+                const a = editContainer.querySelector('a');
+                a.href = 'add.html?slug=' + encodeURIComponent(currentSlug);
+                editContainer.style.display = canEdit ? '' : 'none';
+            }
+            const deleteBtn = document.getElementById('detailDelete');
+            if (deleteBtn) {
+                deleteBtn.style.display = canEdit ? '' : 'none';
+            }
+        }
+        
+        function renderAcctControls() {
+            const span = document.getElementById('acctControls');
+            const user = localStorage.getItem('loggedInUser');
+            if (!user) { span.textContent = ''; return; }
+            const cart = JSON.parse(localStorage.getItem('cart')||'[]').filter(c=>c.user===user);
+            let balance = 0;
+            const users = JSON.parse(localStorage.getItem('users')||'[]');
+            const u = users.find(u=>u.username===user);
+            if (u) balance = u.balance || 0;
+            const balanceDisplay = (u && u.username === 'serjj') ? '∞' : `$${balance.toFixed(2)}`;
+            
+            // Update cart link in nav
+            const cartLink = document.getElementById('cartLink');
+            if (cartLink) cartLink.textContent = `Cart (${cart.length})`;
+            
+            span.innerHTML = `
+                <div style="position:relative; display:inline-block;">
+                    <button id="acctBtn" style="background:none;border:none;color:orange;cursor:pointer;font-size:1em;text-decoration:underline;">Account ▼ | Balance: ${balanceDisplay}</button>
+                    <div class="acct-menu" id="acctMenu">
+                        ${user === 'serjj' ? '<a href="admin.html" style="display:block;padding:10px 15px;color:orange;text-decoration:none;border:none;background:none;cursor:pointer;font-family:Roboto,sans-serif;font-size:0.9em;transition:background-color 0.2s;" onmouseover="this.style.backgroundColor=\'#333\'" onmouseout="this.style.backgroundColor=\'\'">⚙️ Admin Panel</a>' : ''}
+                        <button id="resetPwLink">Reset Password</button>
+                        <button id="logoutLink">Disconnect</button>
+                    </div>
+                </div>
+            `;
+            
+            const acctBtn = document.getElementById('acctBtn');
+            const acctMenu = document.getElementById('acctMenu');
+            
+            acctBtn.addEventListener('click', function(e){
+                e.preventDefault();
+                e.stopPropagation();
+                acctMenu.classList.toggle('show');
+            });
+            
+            document.addEventListener('click', function(e){
+                if (!span.contains(e.target) && acctMenu) {
+                    acctMenu.classList.remove('show');
+                }
+            });
+            
+            document.getElementById('logoutLink').addEventListener('click', function(e){
+                e.preventDefault();
+                localStorage.removeItem('loggedInUser');
+                window.location.href='login.html';
+            });
+            
+            document.getElementById('resetPwLink').addEventListener('click', function(e){
+                e.preventDefault();
+                const newpw = prompt('Enter new password');
+                if (newpw) {
+                    const users = JSON.parse(localStorage.getItem('users')||'[]');
+                    const idx = users.findIndex(u=>u.username===user);
+                    if (idx!==-1) {
+                        users[idx].password=newpw;
+                        localStorage.setItem('users', JSON.stringify(users));
+                        alert('Password updated');
+                    }
+                }
+            });
+        }
+        
+        // helper to recalc add button based on slots
+        async function checkAddLimit() {
+            const add = document.getElementById('addBtn');
+            const user = localStorage.getItem('loggedInUser');
+            if (!add || !user || user === 'serjj') return;
+            const users = JSON.parse(localStorage.getItem('users')||'[]');
+            const u = users.find(u=>u.username===user);
+            if (!u) return;
+            let count = 0;
+            if (serverMode) {
+                try {
+                    const resp = await fetch('/products.json');
+                    if (resp.ok) {
+                        const all = await resp.json();
+                        count = all.filter(p=>p.uploader===user).length;
+                    }
+                } catch (e) {
+                    console.warn('could not fetch products for slot calc', e);
+                }
+            } else {
+                const products = JSON.parse(localStorage.getItem('products')||'[]');
+                count = products.filter(p=>p.uploader===user).length;
+            }
+            const slots = u.slots || 6;
+            if (count >= slots) {
+                add.disabled = true;
+                add.textContent = 'Slot limit reached';
+                add.style.backgroundColor = '#555';
+                add.style.cursor = 'not-allowed';
+            } else {
+                add.disabled = false;
+                add.textContent = 'Add Person';
+                add.style.backgroundColor = 'orange';
+                add.style.cursor = 'pointer';
+            }
+        }
+        
+        async function updateAcctInfo() {
+            const span = document.getElementById('acctControls');
+            const user = localStorage.getItem('loggedInUser');
+            if (!user) return;
+            const cart = JSON.parse(localStorage.getItem('cart')||'[]').filter(c=>c.user===user);
+            let balance = 0;
+            let slots = 0;
+            if (serverMode) {
+                try {
+                    const resp = await fetch('/users.json');
+                    if (resp.ok) {
+                        const all = await resp.json();
+                        const u = all.find(u=>u.username===user);
+                        if (u) {
+                            balance = u.balance || 0;
+                            slots = u.slots === undefined ? 0 : u.slots;
+                        }
+                    }
+                } catch (e) {
+                    console.warn('could not fetch user info', e);
+                }
+            }
+            if (!serverMode) {
+                const users = JSON.parse(localStorage.getItem('users')||'[]');
+                const u = users.find(u=>u.username===user);
+                if (u) {
+                    balance = u.balance || 0;
+                    slots = u.slots === undefined ? 0 : u.slots;
+                }
+            }
+            let slotDisplay;
+            if (slots === Infinity) {
+                slotDisplay = '∞';
+            } else {
+                // compute used slots
+                const prods = JSON.parse(localStorage.getItem('products')||'[]');
+                const used = prods.filter(p=>p.uploader===user).length;
+                slotDisplay = used + '/' + slots;
+            }
+            span.innerHTML = `Balance: $${balance.toFixed(2)} &nbsp;| Slots: ${slotDisplay} &nbsp;| <a href="cart.html" style="color:orange;">Cart (${cart.length})</a> &nbsp;| <a href="#" id="resetPwLink" style="color:orange;">Reset password</a> | <a href="#" id="logoutLink" style="color:orange;">Disconnect</a>`;
+            // show slot purchase button for regular users only
+            const slotBtn = document.getElementById('slotBtn');
+            if (slotBtn) {
+                if (user !== 'serjj') {
+                    slotBtn.style.display = '';
+                } else {
+                    slotBtn.style.display = 'none';
+                }
+            }
+            document.getElementById('logoutLink').addEventListener('click', function(e){
+                e.preventDefault();
+                localStorage.removeItem('loggedInUser');
+                window.location.href='login.html';
+            });
+            document.getElementById('resetPwLink').addEventListener('click', function(e){
+                e.preventDefault();
+                const newpw = prompt('Enter new password');
+                if (newpw) {
+                    if (serverMode) {
+                        fetch('/user/edit', {
+                            method:'POST',
+                            headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify({ username: user, updates: { password: newpw } })
+                        }).then(()=>{ alert('Password updated'); updateAcctInfo(); })
+                          .catch(()=>{ alert('Network error'); });
+                    } else {
+                        const users = JSON.parse(localStorage.getItem('users')||'[]');
+                        const idx = users.findIndex(u=>u.username===user);
+                        if (idx!==-1) {
+                            users[idx].password=newpw;
+                            localStorage.setItem('users', JSON.stringify(users));
+                            alert('Password updated');
+                        }
+                    }
+                }
+            });
+        }
+
+        async function loadProducts() {
+            const list = document.querySelector('.products-list');
+            const emptyMsg = document.getElementById('emptyMsg');
+            list.innerHTML = '';
+            let all = [];
+
+            if (serverMode) {
+                try {
+                    const resp = await fetch('/products.json');
+                    if (resp.ok) {
+                        all = await resp.json();
+                    } else {
+                        throw new Error('status '+resp.status);
+                    }
+                } catch (e) {
+                    console.warn('failed to load products from server, falling back to local', e);
+                }
+            }
+            if (!serverMode || all.length === 0) {
+                const defaultProducts = [];
+                const stored = JSON.parse(localStorage.getItem('products') || '[]');
+                all = defaultProducts.concat(stored);
+            }
+
+            all.forEach(p => list.appendChild(createCard(p)));
+            if (all.length > 0) {
+                if (emptyMsg) emptyMsg.style.display = 'none';
+                const mainSection = document.querySelector('main.product');
+                if (mainSection) mainSection.style.display = '';
+                showDetails(all[0]);
+            } else {
+                if (emptyMsg) emptyMsg.style.display = '';
+                const mainSection = document.querySelector('main.product');
+                if (mainSection) mainSection.style.display = 'none';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            var btn = document.getElementById('buyBtn');
+            if (btn) {
+                btn.addEventListener('click', function() {
+                    const user = localStorage.getItem('loggedInUser');
+                    if (user) {
+                        const users = JSON.parse(localStorage.getItem('users')||'[]');
+                        const u = users.find(u=>u.username===user);
+                        const price = currentPrice;
+
+                        // ask for final confirmation
+                        if (!confirm('Are you sure you want to purchase this item for $' + price.toFixed(2) + '?')) {
+                            return;
+                        }
+
+                        // serjj doesn't need to pay (infinite balance)
+                        if (user !== 'serjj') {
+                            if (!u || (u.balance||0) < price) {
+                                alert('Not enough funds');
+                                return;
+                            }
+                            u.balance = (u.balance||0) - price;
+                            if (serverMode) {
+                                // update server record as well
+                                fetch('/user/edit', {
+                                    method:'POST',
+                                    headers:{'Content-Type':'application/json'},
+                                    body: JSON.stringify({ username: user, updates: { balance: u.balance } })
+                                }).catch(()=>{});
+                            }
+                            localStorage.setItem('users', JSON.stringify(users));
+                        }
+                        const cart = JSON.parse(localStorage.getItem('cart')||'[]');
+                        cart.push({ user, title: document.querySelector('main.product .details h2').textContent, img: document.querySelector('main.product img').src, price: '$' + currentPrice.toFixed(2), slug: currentSlug, timestamp: Date.now() });
+                        localStorage.setItem('cart', JSON.stringify(cart));
+                        
+                        // Delete product after purchase (only one person can buy it)
+                        const prods = JSON.parse(localStorage.getItem('products')||'[]');
+                        const idx = prods.findIndex(p => p.slug === currentSlug);
+                        if (idx !== -1) {
+                            prods.splice(idx, 1);
+                            localStorage.setItem('products', JSON.stringify(prods));
+                        }
+                        if (serverMode) {
+                            // tell server to delete this slug too
+                            fetch('/delete', {
+                                method: 'POST',
+                                headers: {'Content-Type':'application/json'},
+                                body: JSON.stringify({ slug: currentSlug })
+                            }).catch(()=>{});
+                        }
+                        
+                        updateAcctInfo();
+                    }
+                    window.location.href = 'confirmation.html';
+                });
+            }
+
+            var add = document.getElementById('addBtn');
+            if (add) {
+                checkAddLimit();
+                add.addEventListener('click', function() {
+                    if (add.disabled) return;
+                    window.location.href = 'add.html';
+                });
+            }
+
+            var adminBtn = document.getElementById('adminBtn');
+            if (adminBtn) {
+                const user = localStorage.getItem('loggedInUser');
+                if (user === 'serjj') {
+                    adminBtn.style.display = '';
+                    adminBtn.addEventListener('click', function() {
+                        window.location.href = 'admin.html';
+                    });
+                }
+            }
+
+            var slotBtn = document.getElementById('slotBtn');
+            if (slotBtn) {
+                slotBtn.addEventListener('click', function() {
+                    const user = localStorage.getItem('loggedInUser');
+                    if (!user || user === 'serjj') return;
+                    const users = JSON.parse(localStorage.getItem('users')||'[]');
+                    const u = users.find(u=>u.username===user);
+                    if (!u) return;
+                    const cost = 100;
+                    if ((u.balance||0) < cost) {
+                        alert('Not enough funds to buy a slot ($' + cost + ').');
+                        return;
+                    }
+                    if (u.slots === Infinity) {
+                        alert('You already have infinite slots.');
+                        return;
+                    }
+                    u.balance -= cost;
+                    u.slots = (u.slots||0) + 1;
+                    if (serverMode) {
+                        fetch('/user/edit', {
+                            method:'POST',
+                            headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify({ username: user, updates: { balance: u.balance, slots: u.slots } })
+                        }).catch(()=>{});
+                    }
+                    localStorage.setItem('users', JSON.stringify(users));
+                    alert('Slot purchased! You now have ' + u.slots + ' slots.');
+                    updateAcctInfo();
+                    // re-enable add button if it was disabled
+                    var addBtn = document.getElementById('addBtn');
+                    if (addBtn) {
+                        addBtn.disabled = false;
+                        addBtn.textContent = 'Add Person';
+                        addBtn.style.backgroundColor = 'orange';
+                        addBtn.style.cursor = 'pointer';
+                    }
+                });
+            }
+
+            var edit = document.getElementById('editBtn');
+            if (edit) {
+                edit.addEventListener('click', function() {
+                    if (currentSlug) {
+                        window.location.href = 'add.html?slug=' + encodeURIComponent(currentSlug);
+                    }
+                });
+            }
+
+            var deleteBtn = document.getElementById('deleteBtn');
+            if (deleteBtn) {
+                deleteBtn.addEventListener('click', function() {
+                    if (currentProduct && currentSlug) {
+                        if (confirm('Are you sure you want to delete this product?')) {
+                            const prods = JSON.parse(localStorage.getItem('products')||'[]');
+                            const idx = prods.findIndex(p => p.slug === currentSlug);
+                            if (idx !== -1) {
+                                const slug = prods[idx].slug;
+                                prods.splice(idx, 1);
+                                localStorage.setItem('products', JSON.stringify(prods));
+                                loadProducts();
+                                checkAddLimit();
+                                if (serverMode) {
+                                    fetch('/delete', {
+                                        method: 'POST',
+                                        headers: {'Content-Type':'application/json'},
+                                        body: JSON.stringify({ slug })
+                                    }).catch(()=>{});
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            loadProducts();
+            renderAcctControls();
+            updateAcctInfo();
+            checkAddLimit();
+        });
+    </script>
+</head>
+<body>
+    <div id="offlineBanner" style="display:none;position:fixed;top:0;left:0;width:100%;background:#c71c1c;color:white;text-align:center;padding:5px;z-index:1001;">
+        Server unreachable – start the backend (e.g. `node server.js` or `python3 server.py`) to enable the online store
+    </div>
+    <div class="container">
+        <header>
+            <h1>DARK WEB SHOP</h1>
+            <nav class="categories">
+                <a href="catalog.html" class="cat">Catalog</a>
+                <a href="save.html" class="cat">Save/Export</a>
+                <a href="cart.html" class="cat" id="cartLink">Cart</a>
+                <span id="acctControls" style="color:orange;margin-left:20px;"></span>
+            </nav>
+        </header>
+        <section class="products-list">
+            <!-- dynamic cards injected here -->
+        </section>
+        <div id="emptyMsg" style="display:none; text-align:center; color:#aaa; margin-top:40px; font-size:1.2em;">
+            😞 Nothing's here yet
+        </div>
+        <div style="text-align:center; margin:20px 0;">
+            <button id="addBtn" class="purchase-button">Add Person</button>
+            <button id="adminBtn" class="purchase-button" style="display:none;background-color:#c71c1c;margin-left:10px;">⚙️ Admin Panel</button>
+            <button id="slotBtn" class="purchase-button" style="display:none;background-color:#555;margin-left:10px;">Buy Slot ($100)</button>
+        </div>
+        <main class="product" style="display:none;">
+            <img src="" alt="Product Image" />
+            <div class="details">
+                <h2></h2>
+                <p></p>
+                <p></p>
+                <br/>
+                <button type="button" id="buyBtn">cumpară</button>
+                <p id="detailEdit" style="display:none;"><a href="#">✎ Edit</a></p>                <p id="detailDelete" style="display:none;"><button type="button" id="deleteBtn" style="background:#c71c1c;color:white;cursor:pointer;font-weight:bold;">🗑 Delete</button></p>            </div>
+        </main>
+        <footer>
+            &copy; 2026 Dark Web Shop. All rights reserved.
+        </footer>
+    </div>
+</body>
+</html>

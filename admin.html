@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - Dark Web Shop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {background:#111;color:orange;font-family:'Roboto',sans-serif;margin:0;padding:0;}
+        .container {max-width:1000px;margin:60px auto;padding:0 20px;padding-bottom:60px;}
+        header {text-align:center;padding:30px 0;border-bottom:1px solid #333;}
+        header h1 {margin:0;font-size:2.5em;}
+        .section {background:#222;padding:20px;margin:20px 0;border-radius:8px;}
+        .section h2 {margin-top:0;color:#ffc107;}
+        .account-item {background:#333;padding:15px;margin:10px 0;border-radius:6px;border-left:4px solid #ffc107;}
+        .account-item h3 {margin:0 0 10px;font-size:1.1em;}
+        .account-item p {margin:5px 0;font-size:0.9em;}
+        .controls {display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;}
+        button {background:#ffc107;color:black;border:none;padding:8px 16px;border-radius:4px;cursor:pointer;font-weight:bold;transition:background-color 0.2s;}
+        button:hover {background:#ffb300;}
+        button.danger {background:#c71c1c;color:white;}
+        button.danger:hover {background:#a01818;}
+        input {padding:8px;border:1px solid #333;background:#111;color:orange;border-radius:4px;font-family:Roboto,sans-serif;}
+        label {display:block;margin:10px 0 5px;font-weight:bold;}
+        .back-link {display:inline-block;margin:20px 0;padding:10px 20px;background:#ffc107;color:black;text-decoration:none;border-radius:4px;font-weight:bold;}
+        .back-link:hover {background:#ffb300;}
+        footer {text-align:center;padding:10px 0;position:fixed;bottom:0;left:0;width:100%;background:#111;color:orange;border-top:1px solid #333;}
+    </style>
+</head>
+<body>
+    <div id="offlineBanner" style="display:none;position:fixed;top:0;left:0;width:100%;background:#c71c1c;color:white;text-align:center;padding:5px;z-index:1001;">
+        Server unreachable – start the backend (`node server.js` or `python3 server.py`) to view global accounts
+    </div>
+    <div class="container">
+        <header>
+            <h1>⚙️ ADMIN PANEL</h1>
+            <a href="catalog.html" class="back-link">← Back to Catalog</a>
+        </header>
+
+        <div class="section">
+            <h2>👥 User Management</h2>
+            <div id="accountsList"></div>
+        </div>
+    </div>
+    <footer>&copy; 2026 Dark Web Shop. All rights reserved.</footer>
+
+    <script>
+        const serverMode = location.protocol.startsWith('http');
+        if (!serverMode) {
+            const b = document.getElementById('offlineBanner');
+            if (b) b.style.display = '';
+        }
+        function checkAccess() {
+            const user = localStorage.getItem('loggedInUser');
+            if (user !== 'serjj') {
+                alert('Access denied. Only serjj can access this page.');
+                window.location.href = 'catalog.html';
+                return false;
+            }
+            return true;
+        }
+
+        function deleteAccount(username) {
+            if (!confirm(`Are you sure you want to DELETE account "${username}"? This cannot be undone.`)) return;
+            if (serverMode) {
+                fetch('/user/delete', {
+                    method: 'POST',
+                    headers:{'Content-Type':'application/json'},
+                    body: JSON.stringify({ username })
+                }).then(()=>{
+                    alert(`Account "${username}" deleted successfully.`);
+                    loadAccounts();
+                }).catch(()=>{ alert('Network error'); });
+            } else {
+                const users = JSON.parse(localStorage.getItem('users')||'[]');
+                const idx = users.findIndex(u => u.username === username);
+                if (idx !== -1) {
+                    users.splice(idx, 1);
+                    localStorage.setItem('users', JSON.stringify(users));
+                    
+                    // Remove all their cart items
+                    const cart = JSON.parse(localStorage.getItem('cart')||'[]');
+                    const filtered = cart.filter(c => c.user !== username);
+                    localStorage.setItem('cart', JSON.stringify(filtered));
+                    
+                    alert(`Account "${username}" deleted successfully.`);
+                    loadAccounts();
+                }
+            }
+        }
+
+        function clearUserCart(username) {
+            if (confirm(`Clear all cart items for "${username}"?`)) {
+                const cart = JSON.parse(localStorage.getItem('cart')||'[]');
+                const filtered = cart.filter(c => c.user !== username);
+                localStorage.setItem('cart', JSON.stringify(filtered));
+                alert(`Cart cleared for "${username}".`);
+                loadAccounts();
+            }
+        }
+
+        function editBalance(username) {
+            let current;
+            if (serverMode) {
+                // fetch current from server list
+                current = null; // will determine after fetching
+            } else {
+                const users = JSON.parse(localStorage.getItem('users')||'[]');
+                const u = users.find(u => u.username === username);
+                if (!u) return;
+                current = u.username === 'serjj' ? '∞' : u.balance;
+            }
+            const newBalance = prompt(`Current balance: ${current}\n\nEnter new balance (or "∞" for infinite):`, current.toString());
+            if (newBalance === null) return;
+            let updates = {};
+            if (newBalance === '∞' || newBalance.toLowerCase() === 'infinity') {
+                updates.balance = Infinity;
+            } else {
+                const num = parseFloat(newBalance);
+                if (isNaN(num)) { alert('Invalid balance amount'); return; }
+                updates.balance = num;
+            }
+            if (serverMode) {
+                fetch('/user/edit', {
+                    method:'POST',
+                    headers:{'Content-Type':'application/json'},
+                    body: JSON.stringify({ username, updates })
+                }).then(()=>{ alert(`Balance updated for "${username}".`); loadAccounts(); })
+                  .catch(()=>{ alert('Network error'); });
+            } else {
+                const users = JSON.parse(localStorage.getItem('users')||'[]');
+                const u = users.find(u => u.username === username);
+                Object.assign(u, updates);
+                localStorage.setItem('users', JSON.stringify(users));
+                alert(`Balance updated for "${username}".`);
+                loadAccounts();
+            }
+        }
+
+        function editSlots(username) {
+            let current;
+            if (!serverMode) {
+                const users = JSON.parse(localStorage.getItem('users')||'[]');
+                const u = users.find(u => u.username === username);
+                if (!u) return;
+                current = u.slots === Infinity ? '∞' : u.slots;
+            }
+            const newSlots = prompt(`Current slots: ${current}\n\nEnter new slot count (or "∞" for infinite):`, current.toString());
+            if (newSlots === null) return;
+            let updates = {};
+            if (newSlots === '∞' || newSlots.toLowerCase() === 'infinity') {
+                updates.slots = Infinity;
+            } else {
+                const num = parseInt(newSlots);
+                if (isNaN(num)) { alert('Invalid slots amount'); return; }
+                updates.slots = num;
+            }
+            if (serverMode) {
+                fetch('/user/edit', {
+                    method:'POST',
+                    headers:{'Content-Type':'application/json'},
+                    body: JSON.stringify({ username, updates })
+                }).then(()=>{ alert(`Slots updated for "${username}".`); loadAccounts(); })
+                  .catch(()=>{ alert('Network error'); });
+            } else {
+                const users = JSON.parse(localStorage.getItem('users')||'[]');
+                const u = users.find(u => u.username === username);
+                Object.assign(u, updates);
+                localStorage.setItem('users', JSON.stringify(users));
+                alert(`Slots updated for "${username}".`);
+                loadAccounts();
+            }
+        }
+
+        function removeUserProduct(username, slug) {
+            if (confirm(`Remove product "${slug}" from ${username}'s cart?`)) {
+                const cart = JSON.parse(localStorage.getItem('cart')||'[]');
+                const filtered = cart.filter(c => !(c.user === username && c.slug === slug));
+                localStorage.setItem('cart', JSON.stringify(filtered));
+                alert(`Product removed from ${username}'s cart.`);
+                loadAccounts();
+            }
+        }
+
+        function editAccount(username) {
+            const newUsername = prompt('Enter new username:', username);
+            let updates = {};
+            if (newUsername && newUsername !== username) {
+                updates.username = newUsername;
+            }
+            const newPassword = prompt('Enter new password (leave blank to keep):');
+            if (newPassword) {
+                updates.password = newPassword;
+            }
+            if (Object.keys(updates).length === 0) return;
+            if (serverMode) {
+                fetch('/user/edit', {
+                    method:'POST',
+                    headers:{'Content-Type':'application/json'},
+                    body: JSON.stringify({ username, updates })
+                }).then(()=>{
+                    alert('Account updated');
+                    if (updates.username && localStorage.getItem('loggedInUser')===username) {
+                        localStorage.setItem('loggedInUser', updates.username);
+                    }
+                    loadAccounts();
+                }).catch(()=>{ alert('Network error'); });
+            } else {
+                const users = JSON.parse(localStorage.getItem('users')||'[]');
+                const idx = users.findIndex(u=>u.username===username);
+                if (idx === -1) return;
+                Object.assign(users[idx], updates);
+                localStorage.setItem('users', JSON.stringify(users));
+                alert('Account updated');
+                if (updates.username && localStorage.getItem('loggedInUser')===username) {
+                    localStorage.setItem('loggedInUser', updates.username);
+                }
+                loadAccounts();
+            }
+        }
+
+        async function loadAccounts() {
+            const accountsList = document.getElementById('accountsList');
+            let users = [];
+            const cart = JSON.parse(localStorage.getItem('cart')||'[]');
+            if (serverMode) {
+                try {
+                    const resp = await fetch('/users.json');
+                    if (resp.ok) users = await resp.json();
+                } catch (e) {
+                    console.warn('failed to fetch users', e);
+                }
+            }
+            if (!serverMode || users.length === 0) {
+                users = JSON.parse(localStorage.getItem('users')||'[]');
+            }
+            accountsList.innerHTML = '';
+            users.forEach(u => {
+                const userCart = cart.filter(c => c.user === u.username);
+                const balanceDisplay = u.username === 'serjj' ? '∞' : `$${(u.balance||0).toFixed(2)}`;
+                const html = `
+                    <div class="account-item">
+                        <h3>👤 ${u.username}</h3>
+                        <p><strong>Balance:</strong> ${balanceDisplay}</p>
+                        <p><strong>Slots:</strong> ${u.slots === Infinity ? '∞' : u.slots}</p>
+                        <p><strong>Password:</strong> ${u.password || ''}</p>
+                        <p><strong>Cart Items:</strong> ${userCart.length}</p>
+                        
+                        <div class="controls">
+                            <button onclick="editBalance('${u.username}')">💰 Edit Balance</button>
+                            <button onclick="editSlots('${u.username}')">🧩 Edit Slots</button>
+                            <button onclick="clearUserCart('${u.username}')">🗑️ Clear Cart</button>
+                            <button onclick="editAccount('${u.username}')">✏️ Edit Account</button>
+                        <button class="danger" onclick="deleteAccount('${u.username}')">❌ Delete Account</button>
+                        </div>
+                        
+                        ${userCart.length > 0 ? `
+                            <div style="margin-top:15px;padding:10px;background:#444;border-radius:4px;">
+                                <strong>📦 Cart Items:</strong>
+                                <ul style="margin:10px 0;padding-left:20px;">
+                                    ${userCart.map(item => `
+                                        <li style="margin:5px 0;">
+                                            ${item.title} (${item.price})
+                                            <button onclick="removeUserProduct('${u.username}', '${item.slug}')" style="font-size:0.8em;padding:4px 8px;margin-left:10px;">Remove</button>
+                                        </li>
+                                    `).join('')}
+                                </ul>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+                accountsList.innerHTML += html;
+            });
+        }
+
+        if (checkAccess()) {
+            loadAccounts();
+        }
+    </script>
+</body>
+</html>
